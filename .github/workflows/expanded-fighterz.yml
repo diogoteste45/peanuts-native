@@ -55,6 +55,10 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - name: Restore Gradle dependency cache
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
       - name: Install dependencies
         run: |
           sudo apt-get update
@@ -78,7 +82,18 @@ jobs:
           cd android/app
           printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
           chmod +x gradlew
-          ./gradlew --no-daemon -PnxApp=peanuts -PnxAppId=expandeddbfz -PnxLabel='Peanuts Expanded FighterZ' -PnxVersion=0.1.12 -PnxVersionCode=21 -PnxGenericHost=true -PnxKits=bundled -PnxPackEngine=native -PnxPackStage="$RUNNER_TEMP/native-stage/stage" -PnxGames="$GAMES" apk
+          for attempt in 1 2 3 4; do
+            set +e
+            ./gradlew --no-daemon -PnxApp=peanuts -PnxAppId=expandeddbfz -PnxLabel='Peanuts Expanded FighterZ' -PnxVersion=0.1.12 -PnxVersionCode=21 -PnxGenericHost=true -PnxKits=bundled -PnxPackEngine=native -PnxPackStage="$RUNNER_TEMP/native-stage/stage" -PnxGames="$GAMES" apk 2>&1 | tee "$RUNNER_TEMP/gradle-build.log"
+            rc=${PIPESTATUS[0]}
+            set -e
+            if [ "$rc" -eq 0 ]; then exit 0; fi
+            if [ "$attempt" -eq 4 ] || ! grep -Eq 'status code 429|Too Many Requests' "$RUNNER_TEMP/gradle-build.log"; then exit "$rc"; fi
+            delay=$((60 * attempt))
+            echo "::warning::Maven rate limited dependencies; retrying after ${delay}s with cached downloads"
+            sleep "$delay"
+          done
+          exit 1
       - uses: actions/upload-artifact@v4
         with:
           name: Peanuts-Expanded-FighterZ-ARM64
