@@ -1,0 +1,69 @@
+name: Expanded FighterZ Android
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/expanded-fighterz.yml','expanded-titleids.txt']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Prepare pinned Peanuts development source
+        run: |
+          cp expanded-titleids.txt "$RUNNER_TEMP/expanded-titleids.txt"
+          git fetch --depth=1 origin eca8205142a1ab63330bbc738118821d499e6756 eb40bc6bc7dee0d39e093cb05f63b41ee5393c5a
+          git checkout --detach eca8205142a1ab63330bbc738118821d499e6756
+          git submodule update --init --recursive --depth 1
+
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          ids = Path(os.environ['RUNNER_TEMP'],'expanded-titleids.txt').read_text().split()
+          missing = [i for i in ids if not Path('dm/games',i,'game.tsv').is_file()]
+          print('Missing original profiles:', missing)
+          available = [i for i in ids if i not in missing]
+          assert '0100A250097F0000' in available
+          Path('expanded-build-ids.txt').write_text(','.join(available))
+          Path('expanded-build-report.txt').write_text('Included: '+str(len(available))+'\nMissing: '+', '.join(missing)+'\n')
+          PY
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zsh ninja-build cmake clang lld libssl-dev zlib1g-dev
+          python -m pip install capstone lz4
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
+      - name: Build real native packer
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+          zsh peanuts/scripts/ondevice-stage.sh "$RUNNER_TEMP/native-stage" all
+      - name: Build APK
+        run: |
+          GAMES="$(cat expanded-build-ids.txt)"
+          cd android/app
+          printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
+          chmod +x gradlew
+          ./gradlew --no-daemon -PnxApp=peanuts -PnxAppId=expandeddbfz -PnxLabel='Peanuts Expanded FighterZ' -PnxVersion=0.1.12 -PnxGenericHost=true -PnxKits=bundled -PnxPackEngine=native -PnxPackStage="$RUNNER_TEMP/native-stage/stage" -PnxGames="$GAMES" apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Peanuts-Expanded-FighterZ-ARM64
+          path: |
+            android/app/out/*.apk
+            expanded-build-report.txt
+          if-no-files-found: error
