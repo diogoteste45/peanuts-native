@@ -33,6 +33,18 @@ jobs:
           Path('expanded-build-ids.txt').write_text(','.join(available))
           Path('expanded-build-report.txt').write_text('Included: '+str(len(available))+'\nMissing: '+', '.join(missing)+'\n')
           PY
+      - name: Apply low-end Snapdragon runtime tuning
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('android/app/src/main/java/dev/nxnative/android/GameActivity.java')
+          s = p.read_text()
+          old = 'env.add("DM_VK_PSO_ASYNC=" + (Prefs.psoAsync(this, id) ? 2 : 0));'
+          new = 'env.add("DM_VK_PSO_ASYNC=" + (Prefs.psoAsync(this, id) ? (android.os.Build.VERSION.SDK_INT >= 31 && "SM6225".equalsIgnoreCase(android.os.Build.SOC_MODEL) ? 1 : 2) : 0));'
+          assert s.count(old) == 1, 'Unexpected pipeline setting source'
+          p.write_text(s.replace(old, new))
+          print('SM6225: one background pipeline compiler; explicit env.txt override remains available.')
+          PY
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
