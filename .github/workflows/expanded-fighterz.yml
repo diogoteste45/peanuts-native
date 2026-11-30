@@ -43,12 +43,16 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - name: Set up Android SDK command-line tools
+        uses: android-actions/setup-android@v3
       - name: Install dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y zsh ninja-build cmake clang lld libssl-dev zlib1g-dev
           python -m pip install capstone lz4
-          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
+          command -v sdkmanager
+          test -n "$ANDROID_HOME"
+          sdkmanager --sdk_root="$ANDROID_HOME" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
       - name: Build real native packer
         run: |
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
