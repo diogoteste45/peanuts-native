@@ -43,16 +43,19 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - name: Set up Android SDK command-line tools
-        uses: android-actions/setup-android@v3
       - name: Install dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y zsh ninja-build cmake clang lld libssl-dev zlib1g-dev
           python -m pip install capstone lz4
-          command -v sdkmanager
-          test -n "$ANDROID_HOME"
-          sdkmanager --sdk_root="$ANDROID_HOME" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -path "*/bin/sdkmanager" -type f | sort -V | tail -1)"; fi
+          test -x "$SDKMANAGER"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses >/dev/null || true
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
       - name: Build real native packer
         run: |
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
@@ -63,7 +66,7 @@ jobs:
           cd android/app
           printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
           chmod +x gradlew
-          ./gradlew --no-daemon -PnxApp=peanuts -PnxAppId=expandeddbfz -PnxLabel='Peanuts Expanded FighterZ' -PnxVersion=0.1.12 -PnxGenericHost=true -PnxKits=bundled -PnxPackEngine=native -PnxPackStage="$RUNNER_TEMP/native-stage/stage" -PnxGames="$GAMES" apk
+          ./gradlew --no-daemon -PnxApp=peanuts -PnxAppId=expandeddbfz -PnxLabel='Peanuts Expanded FighterZ' -PnxVersion=0.1.12 -PnxVersionCode=21 -PnxGenericHost=true -PnxKits=bundled -PnxPackEngine=native -PnxPackStage="$RUNNER_TEMP/native-stage/stage" -PnxGames="$GAMES" apk
       - uses: actions/upload-artifact@v4
         with:
           name: Peanuts-Expanded-FighterZ-ARM64
