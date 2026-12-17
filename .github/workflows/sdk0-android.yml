@@ -23,6 +23,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.14'
+      - name: Verify battery and thermal build policy
+        run: python -m unittest dm.tools.tests.test_android_packpolicy.Policy.test_unplugged_build dm.tools.tests.test_android_packpolicy.Policy.test_battery dm.tools.tests.test_android_packpolicy.Policy.test_heat_cool_down
       - name: Check SDK 0 compatibility helpers
         run: python peanuts/scripts/check-sdk0.py
       - uses: actions/setup-dotnet@v4
@@ -69,7 +71,7 @@ jobs:
           chmod +x gradlew
           for attempt in 1 2 3 4; do
             set +e
-            ./gradlew --no-daemon -PnxApp=peanuts -PnxAppId=peanutssdk0 -PnxLabel='Peanuts SDK 0 Test' -PnxVersion=0.1.9-sdk0-cars3 -PnxVersionCode=2 -PnxGenericHost=true -PnxPackEngine=native -PnxPackStage="$RUNNER_TEMP/native-stage/stage" -PnxGames="$GAMES" apk 2>&1 | tee "$RUNNER_TEMP/gradle-build.log"
+            ./gradlew --no-daemon -PnxApp=peanuts -PnxAppId=peanutssdk0b -PnxLabel='Peanuts Cars 3' -PnxVersion=0.1.9-sdk0-cars3-b3 -PnxVersionCode=3 -PnxGenericHost=true -PnxPackEngine=native -PnxPackStage="$RUNNER_TEMP/native-stage/stage" -PnxGames="$GAMES" apk 2>&1 | tee "$RUNNER_TEMP/gradle-build.log"
             rc=${PIPESTATUS[0]}
             set -e
             if [ "$rc" -eq 0 ]; then exit 0; fi
@@ -95,7 +97,7 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: Peanuts-SDK0-Cars3-ARM64
+          name: Peanuts-Cars3-B3-ARM64
           path: |
             android/app/out/*.apk
           if-no-files-found: error
