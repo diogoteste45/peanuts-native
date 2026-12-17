@@ -14,6 +14,11 @@ def stage(source, games):
     if stages != {'pixel':602, 'vertex':610, 'compute':4}:
         raise ValueError(f'Unexpected shader inventory: {stages}')
     original = data['game.tsv'].decode()
+    # Android B3: loaded modules occupy 94 MiB. Report 96 MiB to the
+    # SDK so that its initial heap fits without changing the pool limit.
+    if any(line.startswith('mem_used\t') for line in original.splitlines()):
+        raise ValueError('Recheck memory sizing against the new reference')
+    original = original.rstrip() + '\nmem_used\t0x6000000\n'
     for tid in (REFERENCE, TARGET):
         folder = games / tid
         folder.mkdir()
