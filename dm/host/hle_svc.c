@@ -38,6 +38,33 @@ static uint8_t *g_alias; static size_t g_alias_cap;
 static _Atomic uint64_t *g_alias_bits;   // alias region page bitmap (alias_pages)
 static uint64_t *g_alias_exposed;   // one bit per host page ever opened; protected by g_map_lock
 static uint8_t *g_stack; static size_t g_stack_cap;
+// PEANUTS: map legacy 36-bit SDK ranges to this process's actual reservation.
+// Only the two known allocator argument pairs designate host-managed regions.
+static _Atomic int legacy_layout;
+void pn_legacy_region(uint64_t *base, uint64_t *end) {
+    if (*base != 0x8000000 || !g_as || !g_stack) return;
+    if (*end == (1ULL << 36)) {
+        *base = (uintptr_t)g_as;
+        *end = *base + g_reserve;
+    } else if (*end == (1ULL << 31)) {
+        *base = (uintptr_t)g_stack;
+        *end = *base + g_stack_cap;
+    } else return;
+    atomic_store(&legacy_layout, 1);
+}
+
+// A low 36-bit address has at most one match in a reservation <= 64 GiB.
+// Compute its offset modulo 2^36, including reservations crossing a boundary.
+uint64_t pn_legacy_buffer(uint64_t address, uint64_t length) {
+    const uint64_t span = 1ULL << 36;
+    if (!address || address >= span || !atomic_load(&legacy_layout) ||
+        !g_as || g_reserve > span) return address;
+    uint64_t start = (uintptr_t)g_as;
+    uint64_t offset = (address - start) & (span - 1);
+    if (offset >= g_reserve || length > g_reserve - offset) return address;
+    return start + offset;
+}
+
 // The address lies in the guest address block (every guest thread stack is here: the game's own heap or the stack region); the big-stack entry (hle_bigstack.c) uses it to decide whether to switch stacks
 int dm_guest_as_contains(uintptr_t a) { uintptr_t b = (uintptr_t)g_as; return g_as && a >= b && a - b < g_reserve; }
 
