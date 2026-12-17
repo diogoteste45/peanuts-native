@@ -45,6 +45,16 @@ jobs:
           echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
           yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses >/dev/null || true
           "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
+      - name: Stage pinned Cars 3 compatibility tables
+        run: |
+          ref=77f6ea9518514c98c17d1f3fae77dab1f9c54f0a
+          git fetch --depth=1 --no-tags https://github.com/seedds/nxnative.git "$ref"
+          test "$(git rev-parse FETCH_HEAD)" = "$ref"
+          mkdir "$RUNNER_TEMP/cars3"
+          for file in game.tsv shader_map.tsv shader_facts.tsv shader_pairs.tsv pso_pairs.tsv pso_manifest.tsv bf_want.tsv shader_map.tsv.conflicts.tsv; do
+            git show "$ref:dm/games/01008D1001512000/$file" > "$RUNNER_TEMP/cars3/$file"
+          done
+          python peanuts/scripts/stage-cars3.py "$RUNNER_TEMP/cars3"
       - name: Build real native packer
         run: |
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
@@ -53,12 +63,13 @@ jobs:
         run: |
           GAMES="$(while read -r id || [ -n "$id" ]; do if [ -f "dm/games/$id/game.tsv" ]; then echo "$id"; fi; done < expanded-titleids.txt | paste -sd, -)"
           test -n "$GAMES"
+          GAMES="$GAMES,0100744001588000,01008D1001512000"
           cd android/app
           printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
           chmod +x gradlew
           for attempt in 1 2 3 4; do
             set +e
-            ./gradlew --no-daemon -PnxApp=peanuts -PnxAppId=peanutssdk0 -PnxLabel='Peanuts SDK 0 Test' -PnxVersion=0.1.9-sdk0 -PnxVersionCode=1 -PnxGenericHost=true -PnxPackEngine=native -PnxPackStage="$RUNNER_TEMP/native-stage/stage" -PnxGames="$GAMES" apk 2>&1 | tee "$RUNNER_TEMP/gradle-build.log"
+            ./gradlew --no-daemon -PnxApp=peanuts -PnxAppId=peanutssdk0 -PnxLabel='Peanuts SDK 0 Test' -PnxVersion=0.1.9-sdk0-cars3 -PnxVersionCode=2 -PnxGenericHost=true -PnxPackEngine=native -PnxPackStage="$RUNNER_TEMP/native-stage/stage" -PnxGames="$GAMES" apk 2>&1 | tee "$RUNNER_TEMP/gradle-build.log"
             rc=${PIPESTATUS[0]}
             set -e
             if [ "$rc" -eq 0 ]; then exit 0; fi
@@ -68,9 +79,23 @@ jobs:
             sleep "$delay"
           done
           exit 1
+      - name: Verify both runtime profiles in the APK
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          apks = list(Path('android/app/out').glob('*.apk'))
+          assert apks
+          for apk in apks:
+              with ZipFile(apk) as z:
+                  for tid in ('0100744001588000', '01008D1001512000'):
+                      name = 'assets/profiles/' + tid + '.profile.bin'
+                      print(name, z.getinfo(name).file_size)
+                      assert z.read(name)
+          PY
       - uses: actions/upload-artifact@v4
         with:
-          name: Peanuts-SDK0-ARM64
+          name: Peanuts-SDK0-Cars3-ARM64
           path: |
             android/app/out/*.apk
           if-no-files-found: error
