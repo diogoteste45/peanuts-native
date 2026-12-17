@@ -71,7 +71,7 @@ jobs:
           chmod +x gradlew
           for attempt in 1 2 3 4; do
             set +e
-            ./gradlew --no-daemon -PnxApp=peanuts -PnxAppId=peanutssdk0b -PnxLabel='Peanuts Cars 3' -PnxVersion=0.1.9-sdk0-cars3-b3 -PnxVersionCode=3 -PnxGenericHost=true -PnxPackEngine=native -PnxPackStage="$RUNNER_TEMP/native-stage/stage" -PnxGames="$GAMES" apk 2>&1 | tee "$RUNNER_TEMP/gradle-build.log"
+            ./gradlew --no-daemon -PnxApp=peanuts -PnxAppId=peanutssdk0b4 -PnxLabel='Peanuts Cars 3 B4' -PnxVersion=0.1.9-sdk0-cars3-b4 -PnxVersionCode=4 -PnxGenericHost=true -PnxPackEngine=native -PnxPackStage="$RUNNER_TEMP/native-stage/stage" -PnxGames="$GAMES" apk 2>&1 | tee "$RUNNER_TEMP/gradle-build.log"
             rc=${PIPESTATUS[0]}
             set -e
             if [ "$rc" -eq 0 ]; then exit 0; fi
@@ -93,11 +93,18 @@ jobs:
                   for tid in ('0100744001588000', '01008D1001512000'):
                       name = 'assets/profiles/' + tid + '.profile.bin'
                       print(name, z.getinfo(name).file_size)
-                      assert z.read(name)
+                      import struct
+                      data = z.read(name)
+                      pool, used = struct.unpack_from('<QQ', data, 392)
+                      assert (pool, used) == (0xcd500000, 0x6000000)
+                      modules = 0x5e00000
+                      assert 0xc9400000 + modules > pool
+                      assert ((pool - used) & ~0x1fffff) + modules <= pool
+                      print(tid, 'heap budget check passed')
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: Peanuts-Cars3-B3-ARM64
+          name: Peanuts-Cars3-B4-ARM64
           path: |
             android/app/out/*.apk
           if-no-files-found: error
