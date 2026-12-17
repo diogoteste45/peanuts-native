@@ -364,8 +364,12 @@ final class DumpLayout {
             return other.equals(f.titleId) ? Profile.missing(f.titleId, null) : Profile.notIncluded(f.titleId, null);
         }
         Map<Long, Map<String, String>> builds = prof.buildMap();
+        // Cars 3 has only a reference profile. Never silently choose an older
+        // base when the latest update needs the existing untested-build prompt.
+        boolean carsProfile = "0100744001588000".equals(f.titleId) || "01008D1001512000".equals(f.titleId);
         for (int i = have.size() - 1; i >= 0 && f.version < 0; i--) {
             long v = have.get(i);
+            if (carsProfile && i != have.size() - 1) break;
             for (Map.Entry<Long, Map<String, String>> row : builds.entrySet()) {
                 Map<String, String> ids = ids(dump, v, row.getValue());
                 if (ids != null) { f.version = v; f.build = row.getKey(); f.buildIds.putAll(ids); break; }
@@ -396,6 +400,8 @@ final class DumpLayout {
             long newest = have.get(have.size() - 1);   // PEANUTS: build text in the player's words (0.1.8)
             String shown = shownVersion(dump, newest);
             f.detail = "The game files hold " + describe(dump) + ".\n" + prof.supported();
+            if (carsProfile) return "Cars 3 " + (shown == null ? (newest == 0 ? "base" : "update " + newest) : shown)
+                    + " is experimental. Try anyway uses the newest available build. Its shaders may differ from the reference.";
             return "These game files hold " + (shown != null ? prof.name + " " + shown + ", a version" : "a version of " + prof.name) + " this app has not been tested with. It is tested with "
                     + prof.supportedShort() + ". Dump that version, or use Try anyway, but the game may not start or may crash.";
         }
