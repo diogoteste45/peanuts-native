@@ -1,4 +1,4 @@
-"""The on-device job's automatic pause (android/app/src/ondevice PackPolicy.java, used by PackService) on the JVM: battery below 20 % and not charging; thermal
+"""The on-device job's automatic pause (android/app/src/ondevice PackPolicy.java, used by PackService) on the JVM: battery below 5 % and not charging; thermal
 status SEVERE or worse, held until MODERATE or better; Go on anyway lifts the heat pause below CRITICAL (GitHub #38: a handheld that reports SEVERE while cool).
 Also the readings each pause writes to the step's log. Skipped without a JDK.
 PEANUTS (#803): the heat pause goes on at LIGHT or better, or at MODERATE once it has lasted PackPolicy.COOL_MS; it stops only the steps that keep what they
@@ -103,8 +103,12 @@ class Policy(unittest.TestCase):
         self.assertEqual(self.reasons('80 0 3 thermal 1', '80 0 4 - 1', '80 0 4 thermal 1', '80 0 3 thermal 1'),
                          [['-', 'false'], ['thermal', 'false'], ['thermal', 'false'], ['-', 'false']])
 
-    def test_battery(self):   # below 20 % on battery, whatever the heat or the override
-        self.assertEqual(self.reasons('19 0 0 - 0', '19 1 0 - 0', '20 0 0 - 0', '10 0 3 - 1'),
+    def test_unplugged_build(self):
+        self.assertEqual(self.reasons('19 0 0 - 0', '10 0 0 battery 0', '5 0 4 - 1'),
+                         [['-', 'false'], ['-', 'false'], ['thermal', 'false']])
+
+    def test_battery(self):   # below 5 % on battery, whatever the heat or the override
+        self.assertEqual(self.reasons('4 0 0 - 0', '4 1 0 - 0', '5 0 0 - 0', '1 0 3 - 1'),
                          [['battery', 'false'], ['-', 'false'], ['-', 'false'], ['battery', 'false']])
 
     def test_readings(self):
