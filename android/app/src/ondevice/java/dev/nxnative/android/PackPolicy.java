@@ -5,7 +5,7 @@ import java.util.Locale;
 /**
  * PackService's automatic pause (ONDEVICE.md "The service and the screen"), with no Android classes so PackPolicyJvmTest runs it:
  * <ul>
- * <li>battery below 20 % and not charging;</li>
+ * <li>battery below 5 % and not charging;</li>
  * <li>heat: thermal status (PowerManager.getCurrentThermalStatus) SEVERE or worse, and once paused for heat, until it is LIGHT or better, or MODERATE once it
  *     has stayed below SEVERE for {@link #COOL_MS} (PEANUTS, #803: it went on at MODERATE seconds after each pause, and an AYN Odin 3 on its charger was back at SEVERE
  *     within a minute, 74 times in 4 hours).</li>
@@ -21,7 +21,7 @@ final class PackPolicy {
 
     /** PowerManager.THERMAL_STATUS_* (API 29) */
     static final int NONE = 0, LIGHT = 1, MODERATE = 2, SEVERE = 3, CRITICAL = 4, EMERGENCY = 5, SHUTDOWN = 6;
-    static final int BATTERY_MIN = 20;
+    static final int BATTERY_MIN = 5;
     // PEANUTS begin: the heat pause's cool-down and the steps it stops (#803)
     /** A heat pause at MODERATE goes on once the status has stayed below SEVERE this long (PackService counts from the fall); at LIGHT or better it goes on at once */
     static final long COOL_MS = 120_000;
