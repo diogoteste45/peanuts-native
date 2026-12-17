@@ -1,0 +1,76 @@
+name: SDK 0 Android test
+on:
+  push:
+    branches: [sdk0-android-test]
+
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+          submodules: recursive
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - name: Check SDK 0 compatibility helpers
+        run: python peanuts/scripts/check-sdk0.py
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Restore Gradle dependency cache
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zsh ninja-build cmake clang lld libssl-dev zlib1g-dev
+          python -m pip install capstone lz4 fonttools
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -path "*/bin/sdkmanager" -type f | sort -V | tail -1)"; fi
+          test -x "$SDKMANAGER"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses >/dev/null || true
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
+      - name: Build real native packer
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+          zsh peanuts/scripts/ondevice-stage.sh "$RUNNER_TEMP/native-stage" all
+      - name: Build APK
+        run: |
+          GAMES="$(while read -r id || [ -n "$id" ]; do if [ -f "dm/games/$id/game.tsv" ]; then echo "$id"; fi; done < expanded-titleids.txt | paste -sd, -)"
+          test -n "$GAMES"
+          cd android/app
+          printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
+          chmod +x gradlew
+          for attempt in 1 2 3 4; do
+            set +e
+            ./gradlew --no-daemon -PnxApp=peanuts -PnxAppId=peanutssdk0 -PnxLabel='Peanuts SDK 0 Test' -PnxVersion=0.1.9-sdk0 -PnxVersionCode=1 -PnxGenericHost=true -PnxPackEngine=native -PnxPackStage="$RUNNER_TEMP/native-stage/stage" -PnxGames="$GAMES" apk 2>&1 | tee "$RUNNER_TEMP/gradle-build.log"
+            rc=${PIPESTATUS[0]}
+            set -e
+            if [ "$rc" -eq 0 ]; then exit 0; fi
+            if [ "$attempt" -eq 4 ] || ! grep -Eq 'status code 429|Too Many Requests' "$RUNNER_TEMP/gradle-build.log"; then exit "$rc"; fi
+            delay=$((60 * attempt))
+            echo "::warning::Maven rate limited dependencies; retrying after ${delay}s with cached downloads"
+            sleep "$delay"
+          done
+          exit 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Peanuts-SDK0-ARM64
+          path: |
+            android/app/out/*.apk
+          if-no-files-found: error
