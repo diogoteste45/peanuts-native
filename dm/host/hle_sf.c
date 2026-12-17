@@ -11,6 +11,25 @@
 #include "hle.h"
 #include <pthread.h>
 
+// PEANUTS: old SDKs provide literal 36-bit address ranges to nn::os.
+// Resolve the original implementation from the module's own symbols.
+void pn_legacy_region(uint64_t *, uint64_t *);
+uint64_t pn_legacy_buffer(uint64_t, uint64_t);
+HLE_FORCE("_ZN2nn2os6detail21AddressSpaceAllocatorC1Emmm", "map legacy SDK regions", void, pn_allocator,
+          void *self, uint64_t base, uint64_t end, uint64_t guard) {
+    typedef void (*ctor)(void *, uint64_t, uint64_t, uint64_t);
+    ctor original = (ctor)guest_sym("_ZN2nn2os6detail21AddressSpaceAllocatorC2Emmm");
+    if (!original) original = (ctor)guest_sym("_ZN2nn2os6detail21AddressSpaceAllocatorC1Emmm");
+    if (!original || original == pn_allocator) die("missing nn::os allocator constructor");
+    pn_legacy_region(&base, &end);
+    original(self, base, end, guard);
+}
+
+static sf_buf pn_buffer(uint64_t addr, uint64_t len) {
+    return (sf_buf){pn_legacy_buffer(addr, len), len};
+}
+
+
 #define SF_H0 0xd0000u   // session handles: outside the kernel handle table (0x1000 + slot, 4096 slots, hle_thread.c)
 #define SF_MAX 64
 // A service's own answer to a command: its result, and a kernel handle to copy to the client in *copy (0: none). NULL: success, zeroed output (olsc:u)
@@ -181,10 +200,10 @@ HLE_FORCE_BIG("_ZN2nn2sf4hipc15SendSyncRequestENS_3svc6HandleEPvm", "send a requ
         for (unsigned k = 0; k < ncopies && k < 8; k++) rq.copy_in[rq.ncopy_in++] = copies[k];
         uint32_t *q = desc;
         for (unsigned k = 0; k < nx; k++, q += 2)
-            if (k < 4) rq.x[rq.nx++] = (sf_buf){q[1] | (uint64_t)(q[0] >> 12 & 15) << 32 | (uint64_t)(q[0] >> 6 & 7) << 36, q[0] >> 16};
+            if (k < 4) rq.x[rq.nx++] = pn_buffer(q[1] | (uint64_t)(q[0] >> 12 & 15) << 32 | (uint64_t)(q[0] >> 6 & 7) << 36, q[0] >> 16);
         unsigned na = m[0] >> 20 & 15, nb = m[0] >> 24 & 15;
         for (unsigned k = 0; k < na + nb; k++, q += 3) {
-            sf_buf b = {q[1] | (uint64_t)(q[2] >> 28 & 15) << 32 | (uint64_t)(q[2] >> 2 & 7) << 36, q[0] | (uint64_t)(q[2] >> 24 & 15) << 32};
+            sf_buf b = pn_buffer(q[1] | (uint64_t)(q[2] >> 28 & 15) << 32 | (uint64_t)(q[2] >> 2 & 7) << 36, q[0] | (uint64_t)(q[2] >> 24 & 15) << 32);
             if (k < na) { if (rq.na < 4) rq.a[rq.na++] = b; } else if (rq.nb < 4) rq.b[rq.nb++] = b;
         }
         unsigned cf = m[1] >> 10 & 15, nc = cf == 2 ? 1 : cf > 2 ? cf - 2 : 0;   // receive list: after the data words
